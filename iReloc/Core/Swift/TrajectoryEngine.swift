@@ -73,6 +73,102 @@ public enum RouteCreationMode: String, CaseIterable, Codable, Identifiable, Send
     }
 }
 
+/// Display unit for speeds and paces. Simulation state stays in meters per second;
+/// this type converts only at the UI boundary.
+public enum SpeedUnit: String, CaseIterable, Codable, Identifiable, Sendable {
+    case kilometersPerHour = "kmh"
+    case milesPerHour = "mph"
+
+    /// International statute mile, meters.
+    public static let metersPerMile = 1609.344
+    /// 1 m/s in km/h.
+    public static let kmhPerMps = 3.6
+    /// 1 m/s in mph (`3600 / 1609.344`).
+    public static let mphPerMps = 3600.0 / metersPerMile
+
+    public var id: String { rawValue }
+
+    public var title: String { abbreviation }
+
+    public var abbreviation: String {
+        switch self {
+        case .kilometersPerHour: return L10n.tr("unit.speed.kmh")
+        case .milesPerHour: return L10n.tr("unit.speed.mph")
+        }
+    }
+
+    /// Short distance symbol used in pace labels (`5'30"/km`).
+    public var paceDistanceAbbreviation: String {
+        switch self {
+        case .kilometersPerHour: return L10n.tr("unit.distance.km")
+        case .milesPerHour: return L10n.tr("unit.distance.mi")
+        }
+    }
+
+    /// Longer distance name used in pace section titles.
+    public var paceDistanceName: String {
+        switch self {
+        case .kilometersPerHour: return L10n.tr("unit.distance.km.long")
+        case .milesPerHour: return L10n.tr("unit.distance.mi.long")
+        }
+    }
+
+    /// Meters covered by one pace unit (1 km or 1 mile).
+    public var paceDistanceMeters: Double {
+        switch self {
+        case .kilometersPerHour: return 1000.0
+        case .milesPerHour: return Self.metersPerMile
+        }
+    }
+
+    public func displayValue(fromMetersPerSecond mps: Double) -> Double {
+        let safe = mps.isFinite ? mps : 0
+        switch self {
+        case .kilometersPerHour: return safe * Self.kmhPerMps
+        case .milesPerHour: return safe * Self.mphPerMps
+        }
+    }
+
+    public func metersPerSecond(fromDisplayValue value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        switch self {
+        case .kilometersPerHour: return value / Self.kmhPerMps
+        case .milesPerHour: return value / Self.mphPerMps
+        }
+    }
+
+    /// Seconds to cover one kilometer or one mile at `mps`.
+    public func paceSeconds(fromMetersPerSecond mps: Double) -> Double {
+        paceDistanceMeters / max(0.05, mps.isFinite ? mps : 0.05)
+    }
+
+    public func metersPerSecond(fromPaceSeconds seconds: Double) -> Double {
+        let safe = seconds.isFinite ? max(1.0, seconds) : 1.0
+        return paceDistanceMeters / safe
+    }
+
+    /// Converts a seconds-per-kilometer pace into this unit's pace (seconds per km or per mile).
+    public func paceSeconds(fromSecondsPerKilometer secondsPerKm: Double) -> Double {
+        let safe = secondsPerKm.isFinite ? secondsPerKm : 0
+        return safe * (paceDistanceMeters / 1000.0)
+    }
+
+    /// Historical pace-editor window, 60...1800 seconds per kilometer, in this display unit.
+    public var paceEditorSecondsRange: ClosedRange<Int> {
+        let lower = Int(paceSeconds(fromSecondsPerKilometer: 60).rounded())
+        let upper = Int(paceSeconds(fromSecondsPerKilometer: 1800).rounded())
+        return lower...max(lower + 1, upper)
+    }
+
+    /// Step for the walking/running pace slider, in display seconds.
+    public var paceSliderStepSeconds: Double {
+        switch self {
+        case .kilometersPerHour: return 5.0
+        case .milesPerHour: return 10.0
+        }
+    }
+}
+
 public enum RouteTransportPreset: String, CaseIterable, Codable, Identifiable, Sendable {
     case walking
     case running
@@ -128,7 +224,7 @@ public enum RouteTransportPreset: String, CaseIterable, Codable, Identifiable, S
         case .walking: return 0.5...3.5
         case .running: return 1.4...8.5
         case .cycling: return 1.5...20.0
-        case .driving: return 2.0...45.0
+        case .driving: return 2.0...RouteGeometry.maxRouteSpeedMps
         }
     }
 
@@ -137,15 +233,40 @@ public enum RouteTransportPreset: String, CaseIterable, Codable, Identifiable, S
         case .walking: return 2.0...12.0
         case .running: return 5.0...30.0
         case .cycling: return 5.0...72.0
-        case .driving: return 10.0...160.0
+        // 320 is the highest multiple of the 5 km/h step (from 10) that does not
+        // exceed the 200 mph ceiling (321.9 km/h). (320 - 10) / 5 = 62 exactly.
+        case .driving: return 10.0...320.0
         }
     }
 
+    /// Slider domain in the active display unit. Walk, run, and cycle keep the
+    /// same physical endpoints in either unit. Drive ends on the 5-unit grid:
+    /// 10...320 km/h and 5...200 mph. 200 mph is the canonical ceiling; 320 km/h
+    /// is the last clean km/h detent under that ceiling (198.8 mph).
+    public func speedRange(in unit: SpeedUnit) -> ClosedRange<Double> {
+        if self == .driving {
+            switch unit {
+            case .kilometersPerHour: return speedRangeKmh
+            case .milesPerHour: return 5.0...200.0
+            }
+        }
+        let kmh = speedRangeKmh
+        let lower = unit.displayValue(fromMetersPerSecond: kmh.lowerBound / SpeedUnit.kmhPerMps)
+        let upper = unit.displayValue(fromMetersPerSecond: kmh.upperBound / SpeedUnit.kmhPerMps)
+        return lower...max(lower, upper)
+    }
+
     public var speedStepKmh: Double {
-        switch self {
-        case .walking, .running: return 0.5
-        case .cycling: return 1.0
-        case .driving: return 2.0
+        speedStep(in: .kilometersPerHour)
+    }
+
+    /// Slider and stepper increment in the active display unit.
+    /// The numeric step is the same in km/h and mph (5 km/h or 5 mph on Drive).
+    public func speedStep(in unit: SpeedUnit) -> Double {
+        switch (self, unit) {
+        case (.walking, _), (.running, _): return 0.5
+        case (.cycling, _): return 1.0
+        case (.driving, _): return 5.0
         }
     }
 
@@ -158,10 +279,22 @@ public enum RouteTransportPreset: String, CaseIterable, Codable, Identifiable, S
     }
 
     public var quickSpeedPresetsKmh: [Double] {
-        switch self {
-        case .walking, .running: return []
-        case .cycling: return [12, 16, 20, 25, 30, 36]
-        case .driving: return [30, 50, 60, 80, 100, 120]
+        quickSpeedPresets(in: .kilometersPerHour)
+    }
+
+    /// One-tap speeds for the route speed sheet. Values are in `unit`, not m/s.
+    public func quickSpeedPresets(in unit: SpeedUnit) -> [Double] {
+        switch (self, unit) {
+        case (.cycling, .kilometersPerHour):
+            return [12, 16, 20, 25, 30, 36]
+        case (.cycling, .milesPerHour):
+            return [8, 10, 12, 15, 20, 25]
+        case (.driving, .kilometersPerHour):
+            return [30, 50, 60, 80, 100, 120, 160, 200, 250, 320]
+        case (.driving, .milesPerHour):
+            return [20, 30, 40, 50, 60, 75, 100, 125, 150, 200]
+        default:
+            return []
         }
     }
 
@@ -431,6 +564,17 @@ public struct RoutePlanningResult: Sendable {
 // MARK: - Geodesic & Formatting Helpers
 
 public enum RouteGeometry {
+    /// Slowest route speed the simulator will hold, in meters per second.
+    public static let minRouteSpeedMps = 0.3
+    /// Fastest route speed: 200 mph = 89.408 m/s = 321.8688 km/h.
+    /// Internal motion uses m/s; every route clamp uses this value.
+    public static let maxRouteSpeedMps = 200.0 * (SpeedUnit.metersPerMile / 3600.0)
+
+    public static func clampRouteSpeedMps(_ mps: Double) -> Double {
+        guard mps.isFinite else { return minRouteSpeedMps }
+        return min(maxRouteSpeedMps, max(minRouteSpeedMps, mps))
+    }
+
     private static let earthRadiusMeters = 6_371_000.0
     public static let mpsToKnots = 1.9438444924406
 
@@ -565,21 +709,34 @@ public enum RouteGeometry {
         return String(format: "%.2f km", meters / 1000.0)
     }
 
+    public static func formatSpeed(_ mps: Double, unit: SpeedUnit) -> String {
+        let shown = unit.displayValue(fromMetersPerSecond: max(0, mps))
+        return String(format: "%.1f %@", shown, unit.abbreviation)
+    }
+
     public static func formatSpeedKmh(_ mps: Double) -> String {
-        String(format: "%.1f km/h", max(0, mps) * 3.6)
+        formatSpeed(mps, unit: .kilometersPerHour)
+    }
+
+    public static func formatPaceSeconds(_ seconds: Int, unit: SpeedUnit) -> String {
+        let clamped = max(1, seconds)
+        let mins = clamped / 60
+        let secs = clamped % 60
+        return String(format: "%d'%02d\"/%@", mins, secs, unit.paceDistanceAbbreviation)
     }
 
     public static func formatPaceSeconds(_ secondsPerKm: Int) -> String {
-        let clamped = max(1, secondsPerKm)
-        let mins = clamped / 60
-        let secs = clamped % 60
-        return String(format: "%d'%02d\"/km", mins, secs)
+        formatPaceSeconds(secondsPerKm, unit: .kilometersPerHour)
+    }
+
+    public static func formatPace(fromMps mps: Double, unit: SpeedUnit) -> String? {
+        guard mps >= 0.25 else { return nil }
+        let seconds = Int(unit.paceSeconds(fromMetersPerSecond: mps).rounded())
+        return formatPaceSeconds(seconds, unit: unit)
     }
 
     public static func formatPacePerKm(_ mps: Double) -> String? {
-        guard mps >= 0.25 else { return nil }
-        let secondsPerKm = Int((1000.0 / mps).rounded())
-        return formatPaceSeconds(secondsPerKm)
+        formatPace(fromMps: mps, unit: .kilometersPerHour)
     }
 
     public static func formatETA(seconds: Double) -> String {
@@ -1474,7 +1631,7 @@ public final class TrajectoryDriver: @unchecked Sendable {
         self.isClosedCircuit = closedCircuit
 
         self.preset = preset
-        self.baseSpeedMps = max(0.3, speedMetersPerSecond)
+        self.baseSpeedMps = RouteGeometry.clampRouteSpeedMps(speedMetersPerSecond)
         self.loopMode = loopMode
         self.realisticMotionEnabled = realisticMotionEnabled
         self.targetTotalDistanceMeters = targetTotalDistanceMeters.flatMap { $0 >= 10.0 ? $0 : nil }
@@ -1590,7 +1747,7 @@ public final class TrajectoryDriver: @unchecked Sendable {
 
     public func setTargetSpeed(_ mps: Double) {
         lock.lock()
-        baseSpeedMps = max(0.3, min(50.0, mps))
+        baseSpeedMps = RouteGeometry.clampRouteSpeedMps(mps)
         lock.unlock()
     }
 
@@ -1722,8 +1879,13 @@ public final class TrajectoryDriver: @unchecked Sendable {
         if stepMeters > 0 {
             var remainingStep = stepMeters
             var actualMovedMeters = 0.0
+            // Segments can be as short as the 0.25 m dedup. A fixed 64-iteration
+            // budget truncates a tick once speed × dt exceeds 64 segments, which
+            // silently slows anything near the 200 mph ceiling on a dense road
+            // polyline (and a 5 s catch-up even at ordinary speeds).
             var iterations = 0
-            while remainingStep > 1e-9 && !isCompleted && iterations < 64 {
+            let iterationBudget = max(64, Int(ceil(stepMeters / 0.25)) + 8)
+            while remainingStep > 1e-9 && !isCompleted && iterations < iterationBudget {
                 iterations += 1
                 if !isReversing {
                     let distToEnd = max(0.0, totalDistanceMeters - distanceAlongPath)
@@ -1889,7 +2051,12 @@ public final class TrajectoryDriver: @unchecked Sendable {
         var factor = 1.0 + harmonic + paceRandomWalk
 
         // 2. Look-ahead turn deceleration.
-        let lookAhead = min(45.0, max(8.0, baseSpeedMps * 3.0))
+        // At or below the previous 50 m/s engine cap the 45 m ceiling is unchanged.
+        // Above that, look ahead ~3 s. At the 200 mph ceiling (89.4 m/s) that is
+        // ~268 m: enough to start shedding speed before a corner, not a full stop
+        // (that needs ~800 m at the 4.9 m/s² driving deceleration).
+        let lookAheadScale = max(8.0, baseSpeedMps * 3.0)
+        let lookAhead = baseSpeedMps <= 50.0 ? min(45.0, lookAheadScale) : lookAheadScale
         let turnFactor = upcomingTurnSpeedFactorLocked(lookAheadMeters: lookAhead)
         factor *= turnFactor
 
@@ -1906,7 +2073,10 @@ public final class TrajectoryDriver: @unchecked Sendable {
                 shouldBrakeAtEnd = true
             }
         }
-        let brakeZone = min(30.0, max(6.0, baseSpeedMps * 2.5))
+        // Same gate as look-ahead. At 200 mph the zone is ~224 m (~2.5 s), which
+        // begins the end-of-route slowdown without braking for most of a short route.
+        let brakeScale = max(6.0, baseSpeedMps * 2.5)
+        let brakeZone = baseSpeedMps <= 50.0 ? min(30.0, brakeScale) : brakeScale
         if shouldBrakeAtEnd, remainingToStop < brakeZone {
             let ratio = max(0.0, min(1.0, remainingToStop / brakeZone))
             let brakeFactor = 0.35 + 0.65 * sqrt(ratio)

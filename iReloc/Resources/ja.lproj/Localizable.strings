@@ -58,6 +58,13 @@
 "settings.appearance" = "外観";
 "settings.language" = "言語";
 "settings.language.system" = "システムに合わせる";
+"settings.speed_unit" = "速度の単位";
+"unit.speed.kmh" = "km/h";
+"unit.speed.mph" = "mph";
+"unit.distance.km" = "km";
+"unit.distance.mi" = "mi";
+"unit.distance.km.long" = "km";
+"unit.distance.mi.long" = "マイル";
 "settings.map_source" = "地図ソース";
 "settings.apple_map_style" = "Appleマップのスタイル";
 "settings.appearance.footer" = "標準ではAppleマップ（MapKit）を使用します。純粋な国際WGS-84タイルを使用する場合は、世界市街図、OpenStreetMap、または世界衛星写真に切り替えてください。";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "ペースを自由に調整";
 "route.speed.sheet_title" = "速度を自由に調整";
 "route.pace.custom_header" = "正確なペース（1kmあたり）";
+"route.pace.custom_header_unit" = "正確なペース（1%@あたり）";
 "route.pace.minutes" = "分";
 "route.pace.seconds" = "秒";
 "route.pace.presets_header" = "よく使うペース";
 "route.pace.kmh_header" = "時速で直接入力（km/h）";
+"route.pace.speed_header" = "時速で直接入力（%@）";
 "route.button.start" = "ルートシミュレーション開始";
 "route.button.pause" = "一時停止";
 "route.button.resume" = "再開";

@@ -58,6 +58,13 @@
 "settings.appearance" = "화면 테마";
 "settings.language" = "앱 언어";
 "settings.language.system" = "시스템 설정 따름";
+"settings.speed_unit" = "속도 단위";
+"unit.speed.kmh" = "km/h";
+"unit.speed.mph" = "mph";
+"unit.distance.km" = "km";
+"unit.distance.mi" = "mi";
+"unit.distance.km.long" = "km";
+"unit.distance.mi.long" = "마일";
 "settings.map_source" = "지도 데이터 소스";
 "settings.apple_map_style" = "Apple 지도 스타일";
 "settings.appearance.footer" = "기본적으로 Apple 지도(MapKit)를 사용합니다. 순수 국제 WGS-84 타일이 필요하면 글로벌 스트리트, OpenStreetMap 또는 글로벌 위성 지도로 전환하세요.";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "자유 페이스 조절";
 "route.speed.sheet_title" = "자유 속도 조절";
 "route.pace.custom_header" = "정확한 페이스 (km당 소요 시간)";
+"route.pace.custom_header_unit" = "정확한 페이스 (%@당 소요 시간)";
 "route.pace.minutes" = "분";
 "route.pace.seconds" = "초";
 "route.pace.presets_header" = "자주 쓰는 페이스";
 "route.pace.kmh_header" = "시속 직접 입력 (km/h)";
+"route.pace.speed_header" = "시속 직접 입력 (%@)";
 "route.button.start" = "경로 시뮬레이션 시작";
 "route.button.pause" = "일시정지";
 "route.button.resume" = "재개";

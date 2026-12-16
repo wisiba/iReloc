@@ -336,6 +336,7 @@ public final class CredentialStore {
         static let savedRoutes = "ireloc.savedRoutes"
         static let routePreset = "ireloc.routePreset"
         static let routeSpeed = "ireloc.routeSpeed"
+        static let speedUnit = "ireloc.speedUnit"
         static let routeLoopMode = "ireloc.routeLoopMode"
         static let routeRealisticMotion = "ireloc.routeRealisticMotion"
         static let routeStopGoalKind = "ireloc.routeStopGoalKind"
@@ -390,6 +391,11 @@ public final class CredentialStore {
         set { defaults.set(newValue.rawValue, forKey: Keys.appearance) }
     }
 
+    public var speedUnit: SpeedUnit {
+        get { defaults.string(forKey: Keys.speedUnit).flatMap(SpeedUnit.init(rawValue:)) ?? .kilometersPerHour }
+        set { defaults.set(newValue.rawValue, forKey: Keys.speedUnit) }
+    }
+
     public var appLanguage: AppLanguage {
         get { defaults.string(forKey: Keys.language).flatMap(AppLanguage.init) ?? .system }
         set {
@@ -436,9 +442,11 @@ public final class CredentialStore {
     public var routeSpeedMps: Double {
         get {
             let v = defaults.double(forKey: Keys.routeSpeed)
-            return v >= 0.3 ? v : routePreset.defaultSpeedMps
+            return v >= RouteGeometry.minRouteSpeedMps
+                ? min(RouteGeometry.maxRouteSpeedMps, v)
+                : routePreset.defaultSpeedMps
         }
-        set { defaults.set(max(0.3, newValue), forKey: Keys.routeSpeed) }
+        set { defaults.set(RouteGeometry.clampRouteSpeedMps(newValue), forKey: Keys.routeSpeed) }
     }
 
     public var routeLoopMode: RouteLoopMode {
@@ -819,7 +827,9 @@ public enum iRelocBackupCodec {
                 waypoints: cleanWaypoints,
                 points: cleanPoints,
                 preset: route.preset,
-                speedMetersPerSecond: max(0.3, min(50.0, route.speedMetersPerSecond.isFinite ? route.speedMetersPerSecond : route.preset.defaultSpeedMps)),
+                speedMetersPerSecond: RouteGeometry.clampRouteSpeedMps(
+                    route.speedMetersPerSecond.isFinite ? route.speedMetersPerSecond : route.preset.defaultSpeedMps
+                ),
                 loopMode: route.loopMode,
                 totalDistanceMeters: dist,
                 isFreehand: route.isFreehand,

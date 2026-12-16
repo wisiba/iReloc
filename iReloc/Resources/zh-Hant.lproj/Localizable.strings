@@ -58,6 +58,13 @@
 "settings.appearance" = "外觀主題";
 "settings.language" = "應用程式語言";
 "settings.language.system" = "跟隨系統";
+"settings.speed_unit" = "速度單位";
+"unit.speed.kmh" = "km/h";
+"unit.speed.mph" = "mph";
+"unit.distance.km" = "km";
+"unit.distance.mi" = "mi";
+"unit.distance.km.long" = "公里";
+"unit.distance.mi.long" = "英里";
 "settings.map_source" = "地圖資料來源";
 "settings.apple_map_style" = "Apple 地圖樣式";
 "settings.appearance.footer" = "預設使用 Apple 系統地圖（MapKit 原生）；如需純國際 WGS-84 圖磚，可切換為全球街道圖、OpenStreetMap 或全球衛星圖。";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "自由調整配速";
 "route.speed.sheet_title" = "自由調整速度";
 "route.pace.custom_header" = "精確配速（每公里用時）";
+"route.pace.custom_header_unit" = "精確配速（每%@用時）";
 "route.pace.minutes" = "分鐘";
 "route.pace.seconds" = "秒";
 "route.pace.presets_header" = "常用配速";
 "route.pace.kmh_header" = "按時速輸入（km/h）";
+"route.pace.speed_header" = "按時速輸入（%@）";
 "route.button.start" = "開始軌跡模擬";
 "route.button.pause" = "暫停";
 "route.button.resume" = "繼續";

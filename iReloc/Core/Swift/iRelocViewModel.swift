@@ -53,6 +53,9 @@ public final class iRelocViewModel: ObservableObject {
     @Published public var appearanceMode: AppAppearanceMode {
         didSet { store.appearanceMode = appearanceMode }
     }
+    @Published public var speedUnit: SpeedUnit {
+        didSet { store.speedUnit = speedUnit }
+    }
     @Published public var appLanguage: AppLanguage {
         didSet {
             store.appLanguage = appLanguage
@@ -195,6 +198,11 @@ public final class iRelocViewModel: ObservableObject {
     }
     @Published public var routeSpeedMps: Double {
         didSet {
+            let clamped = RouteGeometry.clampRouteSpeedMps(routeSpeedMps)
+            if clamped != routeSpeedMps {
+                routeSpeedMps = clamped
+                return
+            }
             scheduleSpeedPersistence()
             session?.setTrajectorySpeed(routeSpeedMps)
         }
@@ -376,6 +384,7 @@ public final class iRelocViewModel: ObservableObject {
         self.microJitterEnabled = store.microJitterEnabled
         self.backgroundLocationIndicatorEnabled = store.backgroundLocationIndicatorEnabled
         self.appearanceMode = store.appearanceMode
+        self.speedUnit = store.speedUnit
         self.appLanguage = store.appLanguage
         self.mapStyle = store.mapStyle
         self.mapSource = store.mapSource
@@ -3401,8 +3410,8 @@ public final class iRelocViewModel: ObservableObject {
             await stopSessionForImmediateSwitch()
         }
         loadSavedRoute(route)
-        if let overrideSpeed = speedOverrideMps, overrideSpeed.isFinite, overrideSpeed >= 0.3 {
-            routeSpeedMps = min(35.0, overrideSpeed)
+        if let overrideSpeed = speedOverrideMps, overrideSpeed.isFinite, overrideSpeed >= RouteGeometry.minRouteSpeedMps {
+            routeSpeedMps = RouteGeometry.clampRouteSpeedMps(overrideSpeed)
         }
         if let first = routeMapWaypointCoordinates.first {
             pendingCameraFocus = first

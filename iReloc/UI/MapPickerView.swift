@@ -540,21 +540,21 @@ struct MapPickerView: View {
 
             if viewModel.isRouteSessionActive, let prog = viewModel.trajectoryProgress {
                 if viewModel.routePreset == .running,
-                   let pace = RouteGeometry.formatPacePerKm(prog.currentSpeedMps) {
+                   let pace = RouteGeometry.formatPace(fromMps: prog.currentSpeedMps, unit: viewModel.speedUnit) {
                     Text("\(pace) · \(Int((prog.progress * 100).rounded()))%")
                         .font(.caption2.monospaced().monospacedDigit().weight(.medium))
                         .foregroundStyle(iRelocTheme.onSurfaceVariant)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 } else {
-                    Text("\(RouteGeometry.formatSpeedKmh(prog.currentSpeedMps)) · \(Int((prog.progress * 100).rounded()))%")
+                    Text("\(RouteGeometry.formatSpeed(prog.currentSpeedMps, unit: viewModel.speedUnit)) · \(Int((prog.progress * 100).rounded()))%")
                         .font(.caption2.monospaced().monospacedDigit().weight(.medium))
                         .foregroundStyle(iRelocTheme.onSurfaceVariant)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
             } else if viewModel.isJoystickSessionActive, let joy = viewModel.joystickProgress {
-                Text("\(RouteGeometry.formatHeading(joy.headingDegrees)) · \(RouteGeometry.formatSpeedKmh(joy.currentSpeedMps))")
+                Text("\(RouteGeometry.formatHeading(joy.headingDegrees)) · \(RouteGeometry.formatSpeed(joy.currentSpeedMps, unit: viewModel.speedUnit))")
                     .font(.caption2.monospaced().monospacedDigit().weight(.medium))
                     .foregroundStyle(iRelocTheme.onSurfaceVariant)
                     .lineLimit(1)
@@ -1575,7 +1575,7 @@ struct MapPickerView: View {
                             }
                         } label: {
                             HStack(spacing: 5) {
-                                Text(RouteGeometry.formatSpeedKmh(viewModel.joystickSpeedMps))
+                                Text(RouteGeometry.formatSpeed(viewModel.joystickSpeedMps, unit: viewModel.speedUnit))
                                     .font(.caption.monospaced().monospacedDigit())
                                     .foregroundStyle(iRelocTheme.primary)
                                 Image(systemName: "slider.horizontal.3")
@@ -1593,9 +1593,14 @@ struct MapPickerView: View {
                     }
 
                     if isJoystickSpeedDrawerExpanded {
-                        Slider(value: $viewModel.joystickSpeedMps, in: 0.5...25.0, step: 0.2)
-                            .tint(iRelocTheme.cobaltBlue)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        let unit = viewModel.speedUnit
+                        Slider(
+                            value: joystickDisplaySpeedBinding,
+                            in: unit.displayValue(fromMetersPerSecond: 0.5)...unit.displayValue(fromMetersPerSecond: 25.0),
+                            step: 0.5
+                        )
+                        .tint(iRelocTheme.cobaltBlue)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 .irelocTonalCard(cornerRadius: 18, padding: 12)
@@ -1662,19 +1667,37 @@ struct MapPickerView: View {
     private var joystickHeaderSubtitle: String {
         if viewModel.isJoystickSessionActive, let joy = viewModel.joystickProgress {
             let heading = RouteGeometry.formatHeading(joy.headingDegrees)
-            let speed = RouteGeometry.formatSpeedKmh(joy.currentSpeedMps)
+            let speed = RouteGeometry.formatSpeed(joy.currentSpeedMps, unit: viewModel.speedUnit)
             let dist = RouteGeometry.formatDistance(joy.traveledMeters)
             return "\(heading) · \(speed) · \(dist)"
         }
         return L10n.tr("joystick.idle.subtitle")
     }
 
+    /// Joystick slider in the selected display unit. The stored value stays m/s,
+    /// and the physical range stays 0.5...25 m/s.
+    private var joystickDisplaySpeedBinding: Binding<Double> {
+        let unit = viewModel.speedUnit
+        let lower = unit.displayValue(fromMetersPerSecond: 0.5)
+        let upper = unit.displayValue(fromMetersPerSecond: 25.0)
+        return Binding(
+            get: {
+                let display = unit.displayValue(fromMetersPerSecond: viewModel.joystickSpeedMps)
+                return min(upper, max(lower, display))
+            },
+            set: { newDisplay in
+                viewModel.joystickSpeedMps = unit.metersPerSecond(fromDisplayValue: newDisplay)
+            }
+        )
+    }
+
     private func joystickSpeedLabel(_ mps: Double) -> String {
-        let kmh = RouteGeometry.formatSpeedKmh(mps)
-        if mps <= 6.5, let pace = RouteGeometry.formatPacePerKm(mps) {
-            return "\(kmh) · \(pace)"
+        let unit = viewModel.speedUnit
+        let speed = RouteGeometry.formatSpeed(mps, unit: unit)
+        if mps <= 6.5, let pace = RouteGeometry.formatPace(fromMps: mps, unit: unit) {
+            return "\(speed) · \(pace)"
         }
-        return String(format: "%@ (%.1f m/s)", kmh, mps)
+        return String(format: "%@ (%.1f m/s)", speed, mps)
     }
 
     // MARK: - Bottom Trajectory / Route Control Card
@@ -2256,10 +2279,10 @@ struct MapPickerView: View {
             if let liveMps = liveSpeedMps {
                 return liveSpeedLabel(liveMps)
             }
-            if isPaceMode, let pace = RouteGeometry.formatPacePerKm(viewModel.routeSpeedMps) {
+            if isPaceMode, let pace = RouteGeometry.formatPace(fromMps: viewModel.routeSpeedMps, unit: viewModel.speedUnit) {
                 return pace
             }
-            return RouteGeometry.formatSpeedKmh(viewModel.routeSpeedMps)
+            return RouteGeometry.formatSpeed(viewModel.routeSpeedMps, unit: viewModel.speedUnit)
         }()
         let isExpanded = liveSpeedMps != nil || isRouteSpeedDrawerExpanded
 
@@ -2308,17 +2331,21 @@ struct MapPickerView: View {
                         nudgeRouteSpeed(faster: false)
                     }
                     if isPaceMode {
+                        let unit = viewModel.speedUnit
+                        let kmRange = preset.paceRangeSecondsPerKm
+                        let paceSpan = unit.paceSeconds(fromSecondsPerKilometer: kmRange.upperBound)
+                            - unit.paceSeconds(fromSecondsPerKilometer: kmRange.lowerBound)
                         Slider(
                             value: paceSliderBinding,
-                            in: 0...(preset.paceRangeSecondsPerKm.upperBound - preset.paceRangeSecondsPerKm.lowerBound),
-                            step: 5.0
+                            in: 0...paceSpan,
+                            step: unit.paceSliderStepSeconds
                         )
                         .tint(iRelocTheme.cobaltBlue)
                     } else {
                         Slider(
-                            value: kmhSliderBinding,
-                            in: preset.speedRangeKmh,
-                            step: preset.speedStepKmh
+                            value: displaySpeedSliderBinding,
+                            in: preset.speedRange(in: viewModel.speedUnit),
+                            step: preset.speedStep(in: viewModel.speedUnit)
                         )
                         .tint(iRelocTheme.cobaltBlue)
                     }
@@ -2349,53 +2376,63 @@ struct MapPickerView: View {
         .buttonStyle(.plain)
     }
 
-    /// Inverted pace slider binding for walking/running: moving right increases speed (decreases s/km).
+    /// Inverted pace slider. The track is in the selected unit (s/km or s/mi);
+    /// the physical pace range is unchanged.
     private var paceSliderBinding: Binding<Double> {
-        let range = viewModel.routePreset.paceRangeSecondsPerKm
-        let span = range.upperBound - range.lowerBound
+        let unit = viewModel.speedUnit
+        let kmRange = viewModel.routePreset.paceRangeSecondsPerKm
+        let lower = unit.paceSeconds(fromSecondsPerKilometer: kmRange.lowerBound)
+        let upper = unit.paceSeconds(fromSecondsPerKilometer: kmRange.upperBound)
+        let span = upper - lower
         return Binding<Double>(
             get: {
-                let currentPace = 1000.0 / max(0.3, viewModel.routeSpeedMps)
-                let clamped = min(range.upperBound, max(range.lowerBound, currentPace))
-                return range.upperBound - clamped
+                let currentPace = unit.paceSeconds(fromMetersPerSecond: max(RouteGeometry.minRouteSpeedMps, viewModel.routeSpeedMps))
+                let clamped = min(upper, max(lower, currentPace))
+                return upper - clamped
             },
             set: { newSliderValue in
                 let clampedSlider = min(span, max(0.0, newSliderValue))
-                let targetPace = max(30.0, range.upperBound - clampedSlider)
-                viewModel.routeSpeedMps = min(50.0, max(0.3, 1000.0 / targetPace))
+                let targetPace = max(lower, upper - clampedSlider)
+                viewModel.routeSpeedMps = unit.metersPerSecond(fromPaceSeconds: targetPace)
             }
         )
     }
 
-    /// Clamped km/h slider binding for cycling/driving.
-    private var kmhSliderBinding: Binding<Double> {
-        let range = viewModel.routePreset.speedRangeKmh
+    /// Speed slider in km/h or mph. Writes meters per second, clamped to the route ceiling.
+    private var displaySpeedSliderBinding: Binding<Double> {
+        let unit = viewModel.speedUnit
+        let range = viewModel.routePreset.speedRange(in: unit)
         return Binding<Double>(
             get: {
-                let kmh = viewModel.routeSpeedMps * 3.6
-                return min(range.upperBound, max(range.lowerBound, kmh))
+                let display = unit.displayValue(fromMetersPerSecond: viewModel.routeSpeedMps)
+                return min(range.upperBound, max(range.lowerBound, display))
             },
-            set: { newKmh in
-                viewModel.routeSpeedMps = min(50.0, max(0.3, newKmh / 3.6))
+            set: { newDisplay in
+                viewModel.routeSpeedMps = unit.metersPerSecond(fromDisplayValue: newDisplay)
             }
         )
     }
 
     private func nudgeRouteSpeed(faster: Bool) {
         let preset = viewModel.routePreset
+        let unit = viewModel.speedUnit
         if preset.usesPaceControl {
-            let currentPaceSec = Int((1000.0 / max(0.3, viewModel.routeSpeedMps)).rounded())
+            let bounds = unit.paceEditorSecondsRange
+            let currentPaceSec = Int(unit.paceSeconds(fromMetersPerSecond: viewModel.routeSpeedMps).rounded())
+            let step = Int(unit.paceSliderStepSeconds)
             let nextPaceSec = faster
-                ? max(60, currentPaceSec - 5)
-                : min(1800, currentPaceSec + 5)
-            viewModel.routeSpeedMps = min(50.0, max(0.3, 1000.0 / Double(nextPaceSec)))
+                ? max(bounds.lowerBound, currentPaceSec - step)
+                : min(bounds.upperBound, currentPaceSec + step)
+            viewModel.routeSpeedMps = unit.metersPerSecond(fromPaceSeconds: Double(nextPaceSec))
         } else {
-            let stepKmh: Double = preset == .driving ? 5.0 : 1.0
-            let currentKmh = (viewModel.routeSpeedMps * 3.6).rounded()
-            let nextKmh = faster
-                ? min(180.0, currentKmh + stepKmh)
-                : max(2.0, currentKmh - stepKmh)
-            viewModel.routeSpeedMps = min(50.0, max(0.3, nextKmh / 3.6))
+            let step = preset.speedStep(in: unit)
+            let maxDisplay = unit.displayValue(fromMetersPerSecond: RouteGeometry.maxRouteSpeedMps)
+            let minDisplay = unit.displayValue(fromMetersPerSecond: 2.0 / SpeedUnit.kmhPerMps)
+            let current = unit.displayValue(fromMetersPerSecond: viewModel.routeSpeedMps).rounded()
+            let next = faster
+                ? min(maxDisplay, current + step)
+                : max(minDisplay, current - step)
+            viewModel.routeSpeedMps = unit.metersPerSecond(fromDisplayValue: next)
         }
     }
 
@@ -2513,21 +2550,23 @@ struct MapPickerView: View {
 
     private var configuredSpeedLabel: String {
         let mps = viewModel.routeSpeedMps
-        let kmh = RouteGeometry.formatSpeedKmh(mps)
+        let unit = viewModel.speedUnit
+        let speed = RouteGeometry.formatSpeed(mps, unit: unit)
         if (viewModel.routePreset == .running || viewModel.routePreset == .walking),
-           let pace = RouteGeometry.formatPacePerKm(mps) {
-            return "\(kmh) · \(pace)"
+           let pace = RouteGeometry.formatPace(fromMps: mps, unit: unit) {
+            return "\(speed) · \(pace)"
         }
-        return String(format: "%@ (%.1f m/s)", kmh, mps)
+        return String(format: "%@ (%.1f m/s)", speed, mps)
     }
 
     private func liveSpeedLabel(_ mps: Double) -> String {
-        let kmh = RouteGeometry.formatSpeedKmh(mps)
+        let unit = viewModel.speedUnit
+        let speed = RouteGeometry.formatSpeed(mps, unit: unit)
         if (viewModel.routePreset == .running || viewModel.routePreset == .walking),
-           let pace = RouteGeometry.formatPacePerKm(mps) {
-            return "\(kmh) · \(pace)"
+           let pace = RouteGeometry.formatPace(fromMps: mps, unit: unit) {
+            return "\(speed) · \(pace)"
         }
-        return kmh
+        return speed
     }
 
     @ViewBuilder
@@ -3763,15 +3802,24 @@ private struct RoutePaceSheet: View {
 
     @State private var paceMinutes: Int = 5
     @State private var paceSeconds: Int = 30
-    @State private var kmhText: String = ""
+    @State private var speedText: String = ""
     @State private var isSyncingFields = false
 
     private var usesPace: Bool {
         viewModel.routePreset.usesPaceControl
     }
 
+    private var paceBounds: ClosedRange<Int> {
+        viewModel.speedUnit.paceEditorSecondsRange
+    }
+
     private var totalPaceSeconds: Int {
-        max(60, min(1800, paceMinutes * 60 + paceSeconds))
+        let raw = paceMinutes * 60 + paceSeconds
+        return min(paceBounds.upperBound, max(paceBounds.lowerBound, raw))
+    }
+
+    private var maxPaceMinutes: Int {
+        max(1, paceBounds.upperBound / 60)
     }
 
     var body: some View {
@@ -3780,14 +3828,14 @@ private struct RoutePaceSheet: View {
                 Section {
                     VStack(spacing: 6) {
                         if usesPace {
-                            Text(RouteGeometry.formatPaceSeconds(totalPaceSeconds))
+                            Text(RouteGeometry.formatPaceSeconds(totalPaceSeconds, unit: viewModel.speedUnit))
                                 .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(iRelocTheme.accent)
-                            Text(RouteGeometry.formatSpeedKmh(viewModel.routeSpeedMps))
+                            Text(RouteGeometry.formatSpeed(viewModel.routeSpeedMps, unit: viewModel.speedUnit))
                                 .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text(RouteGeometry.formatSpeedKmh(viewModel.routeSpeedMps))
+                            Text(RouteGeometry.formatSpeed(viewModel.routeSpeedMps, unit: viewModel.speedUnit))
                                 .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(iRelocTheme.accent)
                             Text(String(format: "%.1f m/s", viewModel.routeSpeedMps))
@@ -3808,9 +3856,9 @@ private struct RoutePaceSheet: View {
                 }
 
                 if usesPace {
-                    Section(L10n.tr("route.pace.custom_header")) {
+                    Section(L10n.format("route.pace.custom_header_unit", viewModel.speedUnit.paceDistanceName)) {
                         HStack(spacing: 12) {
-                            Stepper(value: $paceMinutes, in: 1...30) {
+                            Stepper(value: $paceMinutes, in: 1...maxPaceMinutes) {
                                 HStack {
                                     Text(L10n.tr("route.pace.minutes"))
                                         .foregroundStyle(.secondary)
@@ -3844,13 +3892,16 @@ private struct RoutePaceSheet: View {
 
                     Section(L10n.tr("route.pace.presets_header")) {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 8) {
-                            ForEach(viewModel.routePreset.quickPacePresetsSeconds, id: \.self) { sec in
-                                let selected = abs(totalPaceSeconds - sec) <= 1
+                            ForEach(viewModel.routePreset.quickPacePresetsSeconds, id: \.self) { secPerKm in
+                                let displaySec = Int(
+                                    viewModel.speedUnit.paceSeconds(fromSecondsPerKilometer: Double(secPerKm)).rounded()
+                                )
+                                let selected = abs(totalPaceSeconds - displaySec) <= 2
                                 Button {
                                     iRelocTheme.hapticLight()
-                                    applyPaceSeconds(sec)
+                                    applyPaceSeconds(displaySec)
                                 } label: {
-                                    Text(RouteGeometry.formatPaceSeconds(sec))
+                                    Text(RouteGeometry.formatPaceSeconds(displaySec, unit: viewModel.speedUnit))
                                         .font(.caption.monospacedDigit().weight(.semibold))
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 7)
@@ -3864,18 +3915,18 @@ private struct RoutePaceSheet: View {
                     }
                 }
 
-                Section(L10n.tr("route.pace.kmh_header")) {
+                Section(L10n.format("route.pace.speed_header", viewModel.speedUnit.abbreviation)) {
                     HStack(spacing: 10) {
-                        TextField("km/h", text: $kmhText)
+                        TextField(viewModel.speedUnit.abbreviation, text: $speedText)
                             .keyboardType(.decimalPad)
                             .font(.body.monospacedDigit())
-                            .onSubmit { applyKmhInput() }
-                        Text("km/h")
+                            .onSubmit { applySpeedInput() }
+                        Text(viewModel.speedUnit.abbreviation)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Button(L10n.tr("common.apply")) {
                             iRelocTheme.hapticLight()
-                            applyKmhInput()
+                            applySpeedInput()
                         }
                         .font(.caption.weight(.bold))
                         .padding(.horizontal, 11)
@@ -3887,13 +3938,14 @@ private struct RoutePaceSheet: View {
 
                     if !usesPace {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8)], spacing: 8) {
-                            ForEach(viewModel.routePreset.quickSpeedPresetsKmh, id: \.self) { kmh in
-                                let selected = abs(viewModel.routeSpeedMps * 3.6 - kmh) < 0.6
+                            ForEach(viewModel.routePreset.quickSpeedPresets(in: viewModel.speedUnit), id: \.self) { presetSpeed in
+                                let current = viewModel.speedUnit.displayValue(fromMetersPerSecond: viewModel.routeSpeedMps)
+                                let selected = abs(current - presetSpeed) < 0.6
                                 Button {
                                     iRelocTheme.hapticLight()
-                                    applySpeedKmh(kmh)
+                                    applyDisplaySpeed(presetSpeed)
                                 } label: {
-                                    Text(String(format: "%.0f km/h", kmh))
+                                    Text(String(format: "%.0f %@", presetSpeed, viewModel.speedUnit.abbreviation))
                                         .font(.caption.monospacedDigit().weight(.semibold))
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 7)
@@ -3912,7 +3964,7 @@ private struct RoutePaceSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        applyKmhInputIfEdited()
+                        applySpeedInputIfEdited()
                         dismiss()
                     } label: {
                         Image(systemName: "checkmark")
@@ -3930,6 +3982,9 @@ private struct RoutePaceSheet: View {
             .irelocOnChange(of: paceSeconds) { _ in
                 guard !isSyncingFields else { return }
                 commitPaceFields()
+            }
+            .irelocOnChange(of: viewModel.speedUnit) { _ in
+                syncFromViewModel()
             }
         }
     }
@@ -3949,53 +4004,64 @@ private struct RoutePaceSheet: View {
         .buttonStyle(.plain)
     }
 
+    private func formattedDisplaySpeed(_ mps: Double) -> String {
+        String(format: "%.1f", viewModel.speedUnit.displayValue(fromMetersPerSecond: mps))
+    }
+
     private func syncFromViewModel() {
         isSyncingFields = true
-        let sec = max(60, min(1800, Int((1000.0 / max(0.3, viewModel.routeSpeedMps)).rounded())))
-        paceMinutes = sec / 60
-        paceSeconds = sec % 60
-        kmhText = String(format: "%.1f", viewModel.routeSpeedMps * 3.6)
+        let unit = viewModel.speedUnit
+        let sec = Int(unit.paceSeconds(fromMetersPerSecond: max(RouteGeometry.minRouteSpeedMps, viewModel.routeSpeedMps)).rounded())
+        let clamped = min(paceBounds.upperBound, max(paceBounds.lowerBound, sec))
+        paceMinutes = clamped / 60
+        paceSeconds = clamped % 60
+        speedText = formattedDisplaySpeed(viewModel.routeSpeedMps)
         isSyncingFields = false
     }
 
     private func commitPaceFields() {
-        let clamped = max(60, min(1800, paceMinutes * 60 + paceSeconds))
-        let mps = min(50.0, max(0.3, 1000.0 / Double(clamped)))
+        let unit = viewModel.speedUnit
+        let clamped = totalPaceSeconds
+        let mps = unit.metersPerSecond(fromPaceSeconds: Double(clamped))
         viewModel.routeSpeedMps = mps
         isSyncingFields = true
-        kmhText = String(format: "%.1f", mps * 3.6)
+        paceMinutes = clamped / 60
+        paceSeconds = clamped % 60
+        speedText = formattedDisplaySpeed(mps)
         isSyncingFields = false
     }
 
     private func applyPaceSeconds(_ sec: Int) {
-        let clamped = max(60, min(1800, sec))
+        let clamped = min(paceBounds.upperBound, max(paceBounds.lowerBound, sec))
         isSyncingFields = true
         paceMinutes = clamped / 60
         paceSeconds = clamped % 60
-        let mps = min(50.0, max(0.3, 1000.0 / Double(clamped)))
+        let mps = viewModel.speedUnit.metersPerSecond(fromPaceSeconds: Double(clamped))
         viewModel.routeSpeedMps = mps
-        kmhText = String(format: "%.1f", mps * 3.6)
+        speedText = formattedDisplaySpeed(mps)
         isSyncingFields = false
     }
 
-    private func applySpeedKmh(_ kmh: Double) {
-        let clamped = min(180.0, max(1.1, kmh))
-        let mps = clamped / 3.6
-        viewModel.routeSpeedMps = mps
+    private func applyDisplaySpeed(_ display: Double) {
+        let unit = viewModel.speedUnit
+        let maxDisplay = unit.displayValue(fromMetersPerSecond: RouteGeometry.maxRouteSpeedMps)
+        let minDisplay = unit.displayValue(fromMetersPerSecond: RouteGeometry.minRouteSpeedMps)
+        let clamped = min(maxDisplay, max(minDisplay, display))
+        viewModel.routeSpeedMps = unit.metersPerSecond(fromDisplayValue: clamped)
         syncFromViewModel()
     }
 
-    private func applyKmhInput() {
-        guard let kmh = L10n.parseDouble(kmhText), kmh.isFinite else { return }
-        applySpeedKmh(kmh)
+    private func applySpeedInput() {
+        guard let display = L10n.parseDouble(speedText), display.isFinite else { return }
+        applyDisplaySpeed(display)
     }
 
-    private func applyKmhInputIfEdited() {
-        let formattedCurrent = String(format: "%.1f", viewModel.routeSpeedMps * 3.6)
-        guard kmhText.trimmingCharacters(in: .whitespacesAndNewlines) != formattedCurrent,
-              let kmh = L10n.parseDouble(kmhText),
-              kmh.isFinite else { return }
-        applySpeedKmh(kmh)
+    private func applySpeedInputIfEdited() {
+        let formattedCurrent = formattedDisplaySpeed(viewModel.routeSpeedMps)
+        guard speedText.trimmingCharacters(in: .whitespacesAndNewlines) != formattedCurrent,
+              let display = L10n.parseDouble(speedText),
+              display.isFinite else { return }
+        applyDisplaySpeed(display)
     }
 }
 

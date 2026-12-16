@@ -435,6 +435,29 @@ struct ConfigurationView: View {
                 rowDivider
 
                 HStack(spacing: 12) {
+                    SettingsIconBadge(systemName: "speedometer", color: iRelocTheme.primary)
+                    Text(L10n.tr("settings.speed_unit"))
+                        .font(.subheadline)
+                        .foregroundStyle(iRelocTheme.onSurface)
+                    Spacer(minLength: 4)
+                    Menu {
+                        ForEach(SpeedUnit.allCases) { unit in
+                            Button {
+                                viewModel.speedUnit = unit
+                            } label: {
+                                Label(unit.title, systemImage: viewModel.speedUnit == unit ? "checkmark" : "")
+                            }
+                        }
+                    } label: {
+                        menuPickerLabel(viewModel.speedUnit.title)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+                rowDivider
+
+                HStack(spacing: 12) {
                     SettingsIconBadge(systemName: "circle.lefthalf.filled", color: iRelocTheme.primary)
                     Text(L10n.tr("settings.appearance"))
                         .font(.subheadline)

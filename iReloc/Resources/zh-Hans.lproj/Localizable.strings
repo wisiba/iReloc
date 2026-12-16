@@ -58,6 +58,13 @@
 "settings.appearance" = "外观主题";
 "settings.language" = "应用语言";
 "settings.language.system" = "跟随系统";
+"settings.speed_unit" = "速度单位";
+"unit.speed.kmh" = "km/h";
+"unit.speed.mph" = "mph";
+"unit.distance.km" = "km";
+"unit.distance.mi" = "mi";
+"unit.distance.km.long" = "公里";
+"unit.distance.mi.long" = "英里";
 "settings.map_source" = "地图数据源";
 "settings.apple_map_style" = "Apple 地图样式";
 "settings.appearance.footer" = "默认使用 Apple 系统地图（MapKit 原生）；如需无高德字样的纯国际 WGS-84 底图，可切换为全球街道图、OpenStreetMap 或全球卫星图。";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "自由调节配速";
 "route.speed.sheet_title" = "自由调节速度";
 "route.pace.custom_header" = "精确配速（每公里用时）";
+"route.pace.custom_header_unit" = "精确配速（每%@用时）";
 "route.pace.minutes" = "分钟";
 "route.pace.seconds" = "秒";
 "route.pace.presets_header" = "常用配速";
 "route.pace.kmh_header" = "按时速输入（km/h）";
+"route.pace.speed_header" = "按时速输入（%@）";
 "route.button.start" = "开始轨迹模拟";
 "route.button.pause" = "暂停";
 "route.button.resume" = "继续";

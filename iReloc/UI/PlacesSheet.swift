@@ -1099,11 +1099,12 @@ struct PlacesSheet: View {
     }
 
     private func routeSpeedOrPaceText(_ route: SavedRoute) -> String {
+        let unit = viewModel.speedUnit
         if (route.preset == .walking || route.preset == .running),
-           let pace = RouteGeometry.formatPacePerKm(route.speedMetersPerSecond) {
+           let pace = RouteGeometry.formatPace(fromMps: route.speedMetersPerSecond, unit: unit) {
             return pace
         }
-        return RouteGeometry.formatSpeedKmh(route.speedMetersPerSecond)
+        return RouteGeometry.formatSpeed(route.speedMetersPerSecond, unit: unit)
     }
 
     private func loadRoute(_ route: SavedRoute) {

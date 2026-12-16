@@ -58,6 +58,13 @@
 "settings.appearance" = "Appearance";
 "settings.language" = "Language";
 "settings.language.system" = "Follow System";
+"settings.speed_unit" = "Speed Units";
+"unit.speed.kmh" = "km/h";
+"unit.speed.mph" = "mph";
+"unit.distance.km" = "km";
+"unit.distance.mi" = "mi";
+"unit.distance.km.long" = "km";
+"unit.distance.mi.long" = "mile";
 "settings.map_source" = "Map Source";
 "settings.apple_map_style" = "Apple Maps Style";
 "settings.appearance.footer" = "Uses Apple Maps (MapKit) by default. Switch to Global Street, OpenStreetMap, or Global Satellite for pure international WGS-84 tiles.";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "Custom Pace";
 "route.speed.sheet_title" = "Custom Speed";
 "route.pace.custom_header" = "Exact Pace (per km)";
+"route.pace.custom_header_unit" = "Exact Pace (per %@)";
 "route.pace.minutes" = "Minutes";
 "route.pace.seconds" = "Seconds";
 "route.pace.presets_header" = "Quick Pace Presets";
 "route.pace.kmh_header" = "Direct Speed (km/h)";
+"route.pace.speed_header" = "Direct Speed (%@)";
 "route.button.start" = "Start Route Simulation";
 "route.button.pause" = "Pause";
 "route.button.resume" = "Resume";

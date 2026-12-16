@@ -58,6 +58,13 @@
 "settings.appearance" = "المظهر";
 "settings.language" = "اللغة";
 "settings.language.system" = "متابعة النظام";
+"settings.speed_unit" = "وحدة السرعة";
+"unit.speed.kmh" = "كم/س";
+"unit.speed.mph" = "ميل/س";
+"unit.distance.km" = "كم";
+"unit.distance.mi" = "ميل";
+"unit.distance.km.long" = "كم";
+"unit.distance.mi.long" = "ميل";
 "settings.map_source" = "مصدر الخريطة";
 "settings.apple_map_style" = "نمط خرائط Apple";
 "settings.appearance.footer" = "يستخدم خرائط Apple (MapKit) افتراضيًا. بدّل إلى الشوارع العالمية أو OpenStreetMap أو الأقمار الصناعية العالمية للحصول على بلاطات WGS-84 الدولية الخالصة.";
@@ -190,10 +197,12 @@
 "route.pace.sheet_title" = "ضبط الوتيرة بحرية";
 "route.speed.sheet_title" = "ضبط السرعة بحرية";
 "route.pace.custom_header" = "الوتيرة الدقيقة (لكل كم)";
+"route.pace.custom_header_unit" = "الوتيرة الدقيقة (لكل %@)";
 "route.pace.minutes" = "دقائق";
 "route.pace.seconds" = "ثوانٍ";
 "route.pace.presets_header" = "وتائر سريعة";
 "route.pace.kmh_header" = "إدخال السرعة مباشرة (كم/س)";
+"route.pace.speed_header" = "إدخال السرعة مباشرة (%@)";
 "route.button.start" = "بدء محاكاة المسار";
 "route.button.pause" = "إيقاف مؤقت";
 "route.button.resume" = "استئناف";
